@@ -7,7 +7,7 @@ import re
 response_types = {
   200: "HTTP/1.0 200 OK",
   400: "HTTP/1.0 400 Bad Request",
-  404: "HTTP/1.0 404 File not found",
+  404: "HTTP/1.0 404 File Not found",
   501: "HTTP/1.0 501 Not Implemented",
 }
 
@@ -17,9 +17,11 @@ LWIP_HTTPD_SSI_EXTENSIONS = [".shtml", ".shtm", ".ssi", ".xml", ".json"]
 
 def process_file(input_dir, file):
     results = []
+    print(input_dir, file)
 
     # Check content type
     content_type, content_encoding = mimetypes.guess_type(file)
+    print(file)
     if content_type is None:
         content_type = "application/octet-stream"
 
@@ -71,6 +73,23 @@ def process_file(input_dir, file):
 
     return results;
 
+def process_header(header):
+    results = []
+
+    # file name with posix directory separators 
+    file = "404.html"
+    data = f"/{file}\x00"
+    while(len(data) % PAYLOAD_ALIGNMENT != 0):
+        data += "\x00"
+    results.append({'data': bytes(data, "utf-8"), 'comment': "404 Custom Redirect"});
+
+    # Header
+    header = header.replace("\\n", "\n")
+    data = header
+    results.append({'data': bytes(data, "utf-8"), 'comment': "Custom Header"});
+
+    return results;
+
 def process_file_list(fd, input):
     data = []
     fd.write("#include \"lwip/apps/fs.h\"\n")
@@ -78,13 +97,16 @@ def process_file_list(fd, input):
     # generate the page contents
     input_dir = None
     for name in input:
-        file = Path(name)
-        if not file.is_file():
-            raise RuntimeError(f"File not found: {name}")
-        # Take the input directory from the first file
-        if input_dir is None:
-            input_dir = file.parent
-        results = process_file(input_dir, file)
+        if name.startswith("HTTP"):
+            results = process_header(name)
+        else:
+            file = Path(name)
+            if not file.is_file():
+                raise RuntimeError(f"File not found: {name}")
+            # Take the input directory from the first file
+            if input_dir is None:
+                input_dir = file.parent
+            results = process_file(input_dir, file)
 
         # make a variable name
         var_name = str(file.relative_to(input_dir))
@@ -153,7 +175,6 @@ def run_tool():
         required=True,
     )
     args = parser.parse_args()
-    print(args.input)
 
     mimetypes.init()
     for ext in [".shtml", ".shtm", ".ssi"]:
