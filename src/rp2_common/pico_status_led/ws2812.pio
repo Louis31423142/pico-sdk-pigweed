@@ -21,13 +21,28 @@
 .lang_opt python out_shiftdir = 1
 
 .wrap_target
-bitloop:
-    out x, 1       side 0 [T3 - 1] ; Side-set still takes place when instruction stalls
-    jmp !x do_zero side 1 [T1 - 1] ; Branch on the bit we shifted out. Positive pulse
+pull block                   side 0
+set y, 31                    side 0
+
+bitloop: 
+    out x, 1                 side 0              ; Side-set still takes place when instruction stalls
+    jmp y-- continue         side 0
+    continue:
+    jmp !y wait_loop         side 0              
+    jmp !x do_zero           side 1 [T1 - 1]     ; Branch on the bit we shifted out. Positive pulse
 do_one:
-    jmp  bitloop   side 1 [T2 - 1] ; Continue driving high, for a long pulse
+    jmp  bitloop             side 1 [T2 - 1]     ; Continue driving high, for a long pulse
 do_zero:
-    nop            side 0 [T2 - 1] ; Or drive low, for a short pulse
+    jmp bitloop              side 0 [T2 - 1]     ; Or drive low, for a short pulse
+
+wait_loop:
+    set x, 31                side 0
+sleep:
+    nop side 0 [15]
+    nop side 0 [15]
+    nop side 0 [15]
+    nop side 0 [15]
+    jmp x-- sleep            side 0 [15]         ; wait long enough to change colour immediately
 .wrap
 
 % c-sdk {
@@ -40,7 +55,7 @@ static inline void ws2812_program_init(PIO pio, uint sm, uint offset, uint pin, 
 
     pio_sm_config c = ws2812_program_get_default_config(offset);
     sm_config_set_sideset_pins(&c, pin);
-    sm_config_set_out_shift(&c, false, true, rgbw ? 32 : 24);
+    sm_config_set_out_shift(&c, true, false, rgbw ? 32 : 24);
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
 
     int cycles_per_bit = ws2812_T1 + ws2812_T2 + ws2812_T3;

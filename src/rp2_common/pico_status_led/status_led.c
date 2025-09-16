@@ -57,8 +57,8 @@ bool set_ws2812(uint32_t value) {
         // Convert to 0xWWGGRRBB
         pio_sm_put_blocking(pio, sm, WHITE(value) << 24 | GREEN(value) << 16 | RED(value) << 8 | BLUE(value));
 #else
-        // Convert to 0xGGRRBB00
-        pio_sm_put_blocking(pio, sm, GREEN(value) << 24 | RED(value) << 16 | BLUE(value) << 8);
+        // Convert to 0x00BBRRGG
+        pio_sm_put_blocking(pio, sm, GREEN(value) | RED(value) << 8 | BLUE(value) << 16);
 #endif
         return true;
     }
